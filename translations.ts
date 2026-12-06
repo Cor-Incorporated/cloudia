@@ -5,7 +5,7 @@ export const translations = {
     welcomeMessage:
       "I'm Cloudia, Cor.'s AI receptionist. I can help you describe your inquiry and pass it to our team.",
     welcomeMessageAmbassador:
-      "Hello, I'm Cloudia from Cor. This is the casual conversation mode. Please feel free to ask about our company and technology. If your topic becomes a concrete project inquiry, I can guide you to the inquiry reception mode.",
+      "Hello, I'm Cloudia from Cor. This is the casual conversation mode. Ask me anything about our company and technology. If your topic becomes a concrete project inquiry, I can guide you to the inquiry reception mode.",
     piiNotice:
       "Do not enter confidential information during the chat (customer names, personal data, contracts, etc.). Contact details are collected only at the final submit step.",
     intentPickerLabel: "Inquiry purpose",
@@ -52,8 +52,8 @@ export const translations = {
     handoffSubmit: "Submit inquiry",
     handoffSubmitError: "We couldn't send your inquiry. Your details are still here. Please try sending it again.",
     chatPrivacyReminder: "Keep confidential details out of the chat",
-    handoffSuccess: "Your inquiry has been sent. We will review it and get back to you, usually within three business days.",
-    handoffSuccessWithReceipt: "Your inquiry has been sent. Your reference number is {{receiptId}}. We will email a confirmation to the address you entered, review your inquiry, and get back to you, usually within three business days.",
+    handoffSuccess: "Your inquiry has been sent. We review every inquiry within one business day and contact first those that match our support criteria.",
+    handoffSuccessWithReceipt: "Your inquiry has been sent. Your reference number is {{receiptId}}. We will email a confirmation to the address you entered. We review every inquiry within one business day and contact first those that match our support criteria.",
     fallbackNotice: "Cloudia cannot be reached right now. Please wait a moment and try again.",
     retry: "Try again",
     showHandoff: "I want to send an inquiry",
@@ -140,8 +140,8 @@ export const translations = {
     handoffSubmit: "問い合わせを送信",
     handoffSubmitError: "送信できませんでした。入力内容は残っています。もう一度送信してください。",
     chatPrivacyReminder: "機密情報はチャットに入力しないでください",
-    handoffSuccess: "送信しました。内容を確認のうえ、原則3営業日以内に担当者よりご連絡します。",
-    handoffSuccessWithReceipt: "送信しました。受付番号は {{receiptId}} です。ご入力のメールアドレスに、受付の確認をお送りします。内容を確認のうえ、原則3営業日以内に担当者よりご連絡します。",
+    handoffSuccess: "送信しました。1営業日以内にすべて目を通し、当社の支援基準に合致するご相談へ優先してご連絡いたします。",
+    handoffSuccessWithReceipt: "送信しました。受付番号は {{receiptId}} です。ご入力のメールアドレスに、受付の確認をお送りします。1営業日以内にすべて目を通し、当社の支援基準に合致するご相談へ優先してご連絡いたします。",
     fallbackNotice: "AI受付に一時的につながりません。少し時間をおいて、もう一度お試しください。",
     retry: "もう一度試す",
     showHandoff: "問い合わせたい",
