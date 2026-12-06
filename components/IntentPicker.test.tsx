@@ -44,7 +44,7 @@ describe('IntentPicker', () => {
   it('marks the selected intent without rendering a second control', () => {
     const markup = renderPicker('local-llm-poc');
 
-    expect(markup).toContain('社内向けAI基盤を試したい');
+    expect(markup).toContain('社内で使うAIの環境をつくりたい');
     expect((markup.match(/aria-pressed="true"/g) ?? []).length).toBe(1);
     expect((markup.match(/aria-pressed="false"/g) ?? []).length).toBe(4);
   });

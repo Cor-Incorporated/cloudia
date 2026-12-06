@@ -18,8 +18,8 @@ export const CONTACT_INTENT_LABELS: Record<ContactIntent, Record<Locale, string>
     en: 'Confidential data AI assessment',
   },
   'local-llm-poc': {
-    ja: 'ローカルLLM / AI基盤PoC',
-    en: 'Local LLM / AI infrastructure PoC',
+    ja: '自走基盤構築（パイロット本番導入）',
+    en: 'Self-running foundation build (pilot production rollout)',
   },
   'grift-team-beta': {
     ja: 'Grift Team Beta',
@@ -69,8 +69,8 @@ export const CONTACT_INTENT_DISPLAY_OPTIONS = [
     primaryIntent: 'local-llm-poc',
     intents: ['local-llm-poc'],
     label: {
-      ja: '社内向けAI基盤を試したい',
-      en: 'Test a secure internal AI setup',
+      ja: '社内で使うAIの環境をつくりたい',
+      en: 'Build a secure internal AI environment',
     },
   },
   {

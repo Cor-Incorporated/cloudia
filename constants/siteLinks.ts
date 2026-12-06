@@ -24,3 +24,7 @@ export function contactCalendarHref(locale: Locale, search: string): string {
 export function materialRequestHref(locale: Locale, search: string): string {
   return companyPageHref(sitePrefix(siteLocale(locale, search)) + '/contact/materials/');
 }
+
+export function promiseHref(locale: Locale, search: string): string {
+  return companyPageHref(sitePrefix(siteLocale(locale, search)) + '/company/#promise');
+}

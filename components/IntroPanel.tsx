@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
-import { contactCalendarHref } from '../constants/siteLinks';
+import { contactCalendarHref, promiseHref } from '../constants/siteLinks';
 import type { AppMode } from '../types';
 
 interface IntroPanelProps {
@@ -30,6 +30,9 @@ const IntroPanel: React.FC<IntroPanelProps> = ({ mode, modeSwitchHref, siteSearc
       </a>
       <a href={contactCalendarHref(locale, siteSearch)} target={calendarTarget} className={introLinkClassName}>
         {t('introCalendarLink')}
+      </a>
+      <a href={promiseHref(locale, siteSearch)} target={calendarTarget} className={introLinkClassName}>
+        {t('promiseLink')}
       </a>
       {materialsHref && (
         <a href={materialsHref} target={calendarTarget} className={introLinkClassName}>
