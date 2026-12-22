@@ -40,8 +40,8 @@ describe('SiteHeader', () => {
 
     expect(classes).toContain('sticky');
     expect(classes).toContain('top-0');
-    expect(classes).toContain('h-14');
-    expect(classes).toContain('lg:h-16');
+    expect(classes).toContain('min-h-14');
+    expect(classes).toContain('lg:min-h-16');
     expect(classes).toContain('items-center');
     expect(classes).not.toContain('flex-wrap');
     expect(classes).not.toContain('py-2');

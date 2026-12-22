@@ -4,8 +4,32 @@
 
 body {
   margin: 0;
-  background: #fff;
-  font-family: 'Inter', 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', Meiryo, system-ui, sans-serif;
+  background: var(--color-page);
+  font-family: var(--font-base);
+}
+
+/* 狭い画面で文字を大きくしたときは、戻る link と言語の切替を 2 段にし、題の欄から切れないようにする。
+   幅を文字の大きさ（rem）と比べるので、既定の文字では当たらない。操作する場所は 44px を保つ。 */
+#app-header {
+  container: app-header / inline-size;
+}
+
+@container app-header (width < 18rem) {
+  [data-testid='header-avatar'] {
+    display: none;
+  }
+
+  [data-testid='header-right'] {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+    padding-block: 4px;
+  }
+
+  [data-testid='header-right'] :is(a, button) {
+    min-height: 44px;
+    line-height: 1.2;
+  }
 }
 
 /* Custom scrollbar for chat messages */

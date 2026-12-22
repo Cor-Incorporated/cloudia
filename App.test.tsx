@@ -129,8 +129,8 @@ describe('App header (one row, common shape)', () => {
 
     expect(classes).toContain('sticky');
     expect(classes).toContain('top-0');
-    expect(classes).toContain('h-14');
-    expect(classes).toContain('lg:h-16');
+    expect(classes).toContain('min-h-14');
+    expect(classes).toContain('lg:min-h-16');
     expect(classes).toContain('bg-stone-50');
     expect(classes).toContain('border-stone-200');
     expect(classes).toContain('px-3');
