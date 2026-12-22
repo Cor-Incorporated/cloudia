@@ -360,6 +360,19 @@ describe('industry entry first view', () => {
     }
   });
 
+  it('puts the purpose choices before the entry for existing customers, after the privacy note', () => {
+    for (const locale of ['ja', 'en'] as const) {
+      stubBrowser({ search: `?locale=${locale}` });
+      const markup = renderApp();
+      const note = markup.indexOf('id="cloudia-pii-note"');
+      const picker = markup.indexOf(translations[locale].intentPickerPrompt);
+      const contractor = markup.indexOf('data-testid="contractor-inquiry"');
+      expect(note).toBeGreaterThan(-1);
+      expect(picker).toBeGreaterThan(note);
+      expect(contractor).toBeGreaterThan(picker);
+    }
+  });
+
   it('keeps the ambassador greeting when an industry source opens the ambassador mode', () => {
     stubBrowser({ search: '?mode=ambassador&source=industry-medical' });
     const markup = renderApp();

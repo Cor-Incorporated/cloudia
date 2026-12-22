@@ -78,13 +78,13 @@ describe('SiteFooterBar', () => {
     }
   });
 
-  it('pins the 64px desktop row and the vertical narrow layout', () => {
+  it('pins the 64px desktop row and the compact two-row narrow layout', () => {
     const markup = renderFooter('ja');
 
     expect(markup).toContain('lg:h-16');
-    expect(markup).toContain('flex-col');
-    expect(markup).toContain('lg:flex-row');
-    expect(markup).toContain('py-4');
-    expect(markup).toContain('lg:py-0');
+    // スマホは 1 段目がリンク、2 段目が著作権表示とサイトの切り替え。会話の場所を残すため縦に積まない。
+    expect(markup).not.toContain('flex-col');
+    expect(markup).toContain('order-1 flex w-full');
+    expect(markup).toContain('lg:flex-nowrap');
   });
 });

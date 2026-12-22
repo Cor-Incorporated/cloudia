@@ -10,7 +10,8 @@ interface SiteFooterBarProps {
 }
 
 /**
- * 3 サイト共通の下の帯。1024px 以上は 64px の 1 行、未満は縦 3 段。
+ * 3 サイト共通の下の帯。1024px 以上は 64px の 1 行、未満は 2 段（リンク、著作権表示とサイトの切り替え）。
+ * 会話の画面は高さが決まっているので、スマホでは余白を詰めて会話の場所を残す。
  * 中身は constants/siteChrome.json にまとめてある。
  */
 const SiteFooterBar: React.FC<SiteFooterBarProps> = ({ currentSite = 'cloudia', now }) => {
@@ -24,13 +25,13 @@ const SiteFooterBar: React.FC<SiteFooterBarProps> = ({ currentSite = 'cloudia', 
       data-testid="site-footer"
       className="shrink-0 border-t border-stone-200 bg-stone-100 text-[13px] text-stone-600 lg:h-16"
     >
-      <div className="flex flex-col items-start gap-2.5 px-3 py-4 lg:h-full lg:flex-row lg:items-center lg:gap-6 lg:px-6 lg:py-0">
-        <p className="whitespace-nowrap">{copy}</p>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 px-3 pb-[env(safe-area-inset-bottom)] lg:h-full lg:flex-nowrap lg:gap-6 lg:px-6 lg:pb-0">
+        <p className="order-2 whitespace-nowrap text-xs lg:order-none lg:text-[13px]">{copy}</p>
 
         <nav
           data-testid="footer-common-links"
           aria-label={t('commonLinksLabel')}
-          className="flex flex-wrap items-center gap-x-4 gap-y-2.5 lg:flex-1 lg:justify-center lg:gap-6"
+          className="order-1 flex w-full flex-wrap items-center gap-x-4 lg:order-none lg:w-auto lg:flex-1 lg:justify-center lg:gap-6"
         >
           {links.map((link) => (
             <a
@@ -47,7 +48,7 @@ const SiteFooterBar: React.FC<SiteFooterBarProps> = ({ currentSite = 'cloudia', 
         <nav
           data-testid="footer-sites"
           aria-label={t('sitesLabel')}
-          className="flex items-center gap-3.5 lg:gap-4"
+          className="order-3 flex items-center gap-1 lg:order-none lg:gap-4"
         >
           {SITE_CHROME.sites.map((site) => {
             const current = site.id === currentSite;

@@ -151,7 +151,7 @@ describe('contractor entry and brochure request', () => {
 
     expect(markup).toContain('data-testid="contractor-inquiry"');
     expect(markup).toContain('契約中のサービスについて問い合わせる');
-    expect(markup).toContain('aria-labelledby="contractor-inquiry-title"');
+    expect(markup).toContain('aria-describedby="contractor-inquiry-body"');
     expect(markup).toMatch(/<button[^>]*type="button"[^>]*>契約中のサービスについて問い合わせる<\/button>/);
     // The existing five choices stay available as the other path.
     const picker = markup.slice(markup.indexOf('<fieldset'), markup.indexOf('</fieldset>') + 1);

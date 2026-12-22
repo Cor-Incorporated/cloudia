@@ -22,7 +22,7 @@ const PiiNotice: React.FC<PiiNoticeProps> = ({ note, compact = false }) => {
       role="note"
     >
       {note ?? t('piiNotice')}
-      <PrivacyPolicyLink className={compact ? "ml-1 inline-block" : "mt-1 block"} label={note ? t('privacyLinkText') : undefined} />
+      <PrivacyPolicyLink className={compact ? "ml-1 inline-block" : "mt-1 block"} label={note || compact ? t('privacyLinkText') : undefined} />
     </p>
   );
 };
