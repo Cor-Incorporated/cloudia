@@ -714,21 +714,21 @@ const App: React.FC = () => {
                 {appMode === 'intake' && index === 0 && msg.id === messages[0]?.id && (
                   <div className="mt-2 max-w-2xl space-y-3">
                     <div id="cloudia-pii-note">
-                      <PiiNotice note={industryBoundaryText ?? undefined} compact={entrySource === 'industry-medical'} />
+                      <PiiNotice note={industryBoundaryText ?? undefined} compact />
                     </div>
-                    {contractorEntryVisible && (
-                      <ContractorInquiryPanel
-                        buttonRef={handoffEntryRef}
-                        onInquire={openContractorHandoff}
-                        disabled={isLoading || intentStartState === 'starting'}
-                      />
-                    )}
                     {messages.length === 1 && (
                       <IntentPicker
                         selected={selectedIntent}
                         onSelect={handleSelectIntent}
                         disabled={isLoading || submitted || intentStartState === 'starting'}
                         describedBy="cloudia-pii-note"
+                      />
+                    )}
+                    {contractorEntryVisible && (
+                      <ContractorInquiryPanel
+                        buttonRef={handoffEntryRef}
+                        onInquire={openContractorHandoff}
+                        disabled={isLoading || intentStartState === 'starting'}
                       />
                     )}
                   </div>
