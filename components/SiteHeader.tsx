@@ -37,9 +37,9 @@ const SiteHeader: React.FC<SiteHeaderProps> = ({
   return (
     <header
       id="app-header"
-      className="sticky top-0 z-40 flex h-14 shrink-0 items-center border-b border-stone-200 bg-stone-50 px-3 lg:h-16 lg:px-6"
+      className="sticky top-0 z-40 flex min-h-14 shrink-0 items-center border-b border-stone-200 bg-stone-50 px-3 lg:min-h-16 lg:px-6"
     >
-      <div className="flex min-w-[3rem] flex-1 items-center gap-2 lg:gap-6">
+      <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-6">
         <div data-testid="header-avatar" className="shrink-0">
           <ExpressionAvatar emotion={emotion} size={40} compact />
         </div>

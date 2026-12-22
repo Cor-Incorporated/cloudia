@@ -11,10 +11,11 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // サイト（corsweb）の主色の紺。NextStep.astro の bg-[#2d4a6b]、hover #1e3350 と同じ値。
+        // サイト（corsweb）と同じ主色。tokens.css の --color-action と --color-action-hover の値
+        // （navy/20 のように透かして使うため、var() ではなく値で書く）。
         navy: {
-          DEFAULT: '#2d4a6b',
-          dark: '#1e3350',
+          DEFAULT: '#1a4da0',
+          dark: '#123a7c',
         },
       },
     },
