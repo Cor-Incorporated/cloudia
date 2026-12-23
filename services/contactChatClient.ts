@@ -94,6 +94,15 @@ export class ContactChatUnavailableError extends Error {
   }
 }
 
+/** The Worker refused the submission because the bot check was missing or not accepted. */
+export class BotCheckRejectedError extends Error {
+  constructor() {
+    super('The bot check was not accepted');
+    this.name = 'BotCheckRejectedError';
+  }
+}
+const BOT_CHECK_CODES: readonly unknown[] = ['turnstile_required', 'turnstile_failed'];
+
 interface NormalizedChatContext {
   mode: AppMode;
   locale: Locale;
@@ -388,7 +397,7 @@ export async function postContactSubmit(
     intent: payload.intent ?? undefined,
     source: resolveChatTrafficSource(payload.entrySource ?? payload.source),
     entryRoute: INITIAL_ENTRY_ROUTE,
-    turnstileToken: payload.turnstileToken,
+    turnstileToken: normalizeTurnstileToken(payload.turnstileToken),
     website: payload.website ?? '',
   };
 
@@ -409,6 +418,7 @@ export async function postContactSubmit(
     parsed = undefined;
   }
   if (!res.ok) {
+    if (isRecord(parsed) && BOT_CHECK_CODES.includes(parsed.code)) throw new BotCheckRejectedError();
     throw new ContactChatUnavailableError();
   }
   const receiptId = parseReceiptId(parsed);

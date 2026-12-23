@@ -11,7 +11,8 @@ import {
 } from '../constants/consultation';
 import { useLanguage } from '../contexts/LanguageContext';
 import type { translations } from '../translations';
-import type { HandoffValues } from './HandoffForm';
+import type { HandoffValues, SubmitFailure } from './HandoffForm';
+import BotCheck, { type BotCheckHandle } from './BotCheck';
 import PrivacyPolicyLink from './PrivacyPolicyLink';
 
 export interface MessageFormSubmission extends HandoffValues {
@@ -26,7 +27,8 @@ interface MessageFormProps {
   selection: ConsultationSelection;
   onSelectionChange: (selection: ConsultationSelection) => void;
   disabled?: boolean;
-  submitFailed?: boolean;
+  submitFailed?: SubmitFailure | null;
+  botCheckRef?: React.Ref<BotCheckHandle>;
   onBack: () => void;
   onSubmit: (submission: MessageFormSubmission) => void;
 }
@@ -52,6 +54,7 @@ const MessageForm: React.FC<MessageFormProps> = ({
   onSelectionChange,
   disabled,
   submitFailed,
+  botCheckRef,
   onBack,
   onSubmit,
 }) => {
@@ -276,8 +279,9 @@ const MessageForm: React.FC<MessageFormProps> = ({
         </label>
       </div>
 
+      <BotCheck ref={botCheckRef} />
       {submitFailed && (
-        <p id="message-form-submit-error" role="alert" className="text-sm text-red-800">{t('handoffSubmitError')}</p>
+        <p id="message-form-submit-error" role="alert" className="text-sm text-red-800">{t(submitFailed)}</p>
       )}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <button

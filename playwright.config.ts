@@ -32,7 +32,8 @@ export default defineConfig({
     },
     {
       // consultation.spec.ts は送る内容を確かめるので、モックを切った build を使う。API の応答は spec の中で返す。
-      command: 'VITE_CONTACT_CHAT_MOCK=0 npx vite build --outDir dist-e2e && npx vite preview --outDir dist-e2e --host 127.0.0.1 --port 4174',
+      // Turnstile の試験用の公開キー。読み込む script も spec の中で返す。
+      command: 'VITE_CONTACT_CHAT_MOCK=0 VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA npx vite build --outDir dist-e2e && npx vite preview --outDir dist-e2e --host 127.0.0.1 --port 4174',
       url: 'http://127.0.0.1:4174/contact/chat/',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
