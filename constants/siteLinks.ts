@@ -17,8 +17,9 @@ export function sitePrefix(locale: SiteChromeLocale): string {
   return locale === 'ja' ? '' : '/' + locale;
 }
 
-export function contactCalendarHref(locale: Locale, search: string): string {
-  return companyPageHref(sitePrefix(siteLocale(locale, search)) + '/contact/?source=footer-calendar#contact-calendar');
+/** LINE is offered in Japanese only. English inquiries stay in this chat. */
+export function lineContactHref(locale: Locale): string | null {
+  return locale === 'ja' ? companyPageHref('/line/') : null;
 }
 
 export function materialRequestHref(locale: Locale, search: string): string {

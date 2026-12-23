@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CONSULTATION_INDUSTRIES, CONSULTATION_TOPICS } from './constants/consultation';
 import App from './App';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { translations } from './translations';
@@ -117,10 +118,12 @@ describe('existing contractor is not auto-routed to contract-dev', () => {
       const markup = renderApp();
       const intent = parseContactIntent(new URLSearchParams(search).get('intent'));
 
-      const picker = markup.slice(markup.indexOf('<fieldset'), markup.indexOf('</fieldset>') + 1);
+      const picker = markup.slice(markup.indexOf('<fieldset'), markup.lastIndexOf('</fieldset>'));
       expect(intent, search).toBeNull();
       expect(picker, search).not.toContain('aria-pressed="true"');
-      expect(picker.match(/aria-pressed="false"/g)?.length, search).toBe(CONTACT_INTENT_DISPLAY_OPTIONS.length);
+      expect(picker.match(/aria-pressed="false"/g)?.length, search).toBe(
+        CONSULTATION_TOPICS.length + (search.includes('industry-') ? 0 : CONSULTATION_INDUSTRIES.length),
+      );
     }
   });
 
@@ -131,7 +134,7 @@ describe('existing contractor is not auto-routed to contract-dev', () => {
     expect(parseContactIntent('contract-dev')).toBe('contract-dev');
     expect(isContractDevHandoffIntent('contract-dev')).toBe(true);
     expect(isContractDevHandoffIntent(null)).toBe(false);
-    expect(markup).toContain('aria-pressed="true"');
+    expect(markup).toContain('選択中の目的: AI・システム開発を依頼したい');
   });
 });
 
@@ -149,13 +152,10 @@ describe('contractor entry and brochure request', () => {
     stubBrowser({ search });
     const markup = renderApp();
 
-    expect(markup).toContain('data-testid="contractor-inquiry"');
-    expect(markup).toContain('契約中のサービスについて問い合わせる');
-    expect(markup).toContain('aria-describedby="contractor-inquiry-body"');
-    expect(markup).toMatch(/<button[^>]*type="button"[^>]*>契約中のサービスについて問い合わせる<\/button>/);
-    // The existing five choices stay available as the other path.
-    const picker = markup.slice(markup.indexOf('<fieldset'), markup.indexOf('</fieldset>') + 1);
-    expect(picker.match(/aria-pressed="false"/g)).toHaveLength(CONTACT_INTENT_DISPLAY_OPTIONS.length);
+    expect(markup).toMatch(/<button[^>]*type="button"[^>]*>契約中のサービスについて<\/button>/);
+    // The two choices stay available as the other path.
+    const pickers = markup.slice(markup.indexOf('<fieldset'), markup.lastIndexOf('</fieldset>'));
+    expect(pickers.match(/aria-pressed="false"/g)).toHaveLength(CONSULTATION_INDUSTRIES.length + CONSULTATION_TOPICS.length);
   });
 
   it.each([
@@ -168,17 +168,15 @@ describe('contractor entry and brochure request', () => {
     stubBrowser({ search });
     const markup = renderApp();
 
-    expect(markup).not.toContain('data-testid="contractor-inquiry"');
-    expect(markup).not.toContain('契約中のサービスについて問い合わせる');
-    expect(markup).not.toContain('ご契約中のサービスについて');
+    expect(markup).not.toContain('契約中のサービスについて');
   });
 
   it('does not show the contractor prompt when an intent is explicit', () => {
     stubBrowser({ search: '?source=corsweb-contact-primary&intent=contract-dev' });
     const markup = renderApp();
 
-    expect(markup).not.toContain('data-testid="contractor-inquiry"');
-    expect(markup).toContain('aria-pressed="true"');
+    expect(markup).not.toContain('契約中のサービスについて');
+    expect(markup).toContain('選択中の目的: AI・システム開発を依頼したい');
   });
 
   it('links a general entry without an industry to the confirmed same-origin form', () => {

@@ -27,3 +27,4 @@ dist-ssr
 # *.vrm
 # *.vrma
 test-results/
+dist-e2e

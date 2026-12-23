@@ -267,26 +267,28 @@ describe('App embed mode', () => {
     expect(markup).not.toContain('app-header');
     expect(markup).not.toContain('のサイトに戻る');
     expect(markup).toContain(translations.ja.welcomeMessage);
-    expect(markup).toContain('href="https://cor-jp.com/contact/?source=footer-calendar#contact-calendar" target="_top"');
+    expect(markup).toContain('href="https://cor-jp.com/line/" target="_top"');
   });
 });
 
 describe('reception links', () => {
-  it.each(['zh', 'ko', 'es'])('opens the calendar in the original %s site language', (lang) => {
-    stubBrowser({ search: '?source=industry-medical&embed=1&locale=' + lang });
+  it.each(['en', 'zh', 'ko', 'es'])('keeps %s inquiries in this chat and offers no LINE link', (lang) => {
+    stubBrowser({ search: '?embed=1&locale=' + lang });
     const markup = renderApp();
-    expect(markup).toContain('href="https://cor-jp.com/' + lang + '/contact/?source=footer-calendar#contact-calendar" target="_top"');
+    expect(markup).not.toContain('/line/');
+    expect(markup).toContain(translations.en.leaveMessageLink);
   });
 
-  it('offers booking availability and the mode switch as links after the first message and purpose choices', () => {
+  it('offers the message form, LINE and the mode switch after the choices, and no public booking link', () => {
     for (const source of ['', '&source=industry-medical']) {
       stubBrowser({ search: '?locale=ja' + source });
       const markup = renderApp();
-      expect(markup).toContain('href="https://cor-jp.com/contact/?source=footer-calendar#contact-calendar"');
-      expect(markup).toContain(translations.ja.introCalendarLink);
+      expect(markup).toContain(translations.ja.leaveMessageLink);
+      expect(markup).toContain('href="https://cor-jp.com/line/"');
+      expect(markup).not.toContain('contact-calendar');
       expect(markup).toContain('href="/contact/chat/ambassador/?locale=ja');
       expect(markup).not.toContain('準備中');
-      expect(markup.indexOf('data-testid="cloudia-intro-panel"')).toBeGreaterThan(markup.indexOf('</fieldset>'));
+      expect(markup.indexOf('data-testid="cloudia-intro-panel"')).toBeGreaterThan(markup.lastIndexOf('</fieldset>'));
     }
   });
 });
@@ -308,13 +310,13 @@ describe('industry entry first view', () => {
     expect(markup).toContain(industryPrivacyBoundary(source, 'ja'));
     expect(markup).toContain('href="https://cor-jp.com/privacy/#ai-reception"');
     expect(markup).not.toContain(translations.ja.piiNotice);
-    expect(markup).toContain(translations.ja.introCalendarLink);
-    expect(markup).toContain(translations.ja.skipChatHandoff);
+    expect(markup).toContain(translations.ja.leaveMessageLink);
     const firstSendButton = markup.match(/<button[^>]+aria-label="送信"[^>]*>/)?.[0];
     expect(firstSendButton).toBeDefined();
     expect(firstSendButton).not.toContain(' disabled=""');
-    // 目的を選ぶ導線も残す。
-    expect(markup).toContain(translations.ja.intentPickerPrompt);
+    // 業種はページで分かっているので、相談したいことだけを聞く。
+    expect(markup).toContain('data-testid="consultation-topics"');
+    expect(markup).not.toContain('data-testid="consultation-industries"');
   });
 
   it.each(INDUSTRY_ENTRY_SOURCES)('opens %s with the English question and boundary in English', (source) => {
@@ -328,8 +330,7 @@ describe('industry entry first view', () => {
       if (other !== source) expect(markup, `${other} の問いが混ざっている`).not.toContain(industryQuestion(other, 'en'));
     }
     expect(markup).not.toContain(industryGuidance(source).opening.en);
-    expect(markup).toContain(translations.en.introCalendarLink);
-    expect(markup).toContain(translations.en.skipChatHandoff);
+    expect(markup).toContain(translations.en.leaveMessageLink);
   });
 
   it('uses the English question for zh, ko, and es (existing locale fallback)', () => {
@@ -356,7 +357,7 @@ describe('industry entry first view', () => {
       expect(markup, `search "${search}"`).toContain(translations.ja.piiNotice);
       expect(markup, `search "${search}"`).not.toContain(industryQuestion('industry-medical', 'ja'));
       expect(markup, `search "${search}"`).not.toContain(industryPrivacyBoundary('industry-medical', 'ja'));
-      expect(markup, `search "${search}"`).not.toContain(translations.ja.skipChatHandoff);
+      expect(markup, `search "${search}"`).toContain('data-testid="consultation-industries"');
     }
   });
 
@@ -365,8 +366,8 @@ describe('industry entry first view', () => {
       stubBrowser({ search: `?locale=${locale}` });
       const markup = renderApp();
       const note = markup.indexOf('id="cloudia-pii-note"');
-      const picker = markup.indexOf(translations[locale].intentPickerPrompt);
-      const contractor = markup.indexOf('data-testid="contractor-inquiry"');
+      const picker = markup.indexOf(translations[locale].consultationPrompt);
+      const contractor = markup.indexOf(translations[locale].contractorInquiryCta);
       expect(note).toBeGreaterThan(-1);
       expect(picker).toBeGreaterThan(note);
       expect(contractor).toBeGreaterThan(picker);
@@ -379,7 +380,7 @@ describe('industry entry first view', () => {
 
     expect(markup).toContain(translations.ja.welcomeMessageAmbassador);
     expect(markup).not.toContain(industryQuestion('industry-medical', 'ja'));
-    expect(markup).not.toContain(translations.ja.intentPickerPrompt);
+    expect(markup).not.toContain('data-testid="consultation-picker"');
   });
 
   it('enables the input from the first paint with a short, clear label', () => {

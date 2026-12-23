@@ -39,7 +39,7 @@ Leave `VITE_CONTACT_API_BASE` empty when Cloudia is mounted on the same origin a
 5. corsweb's Worker builds the mode-specific system instruction and company context, calls Vertex Gemini, and normalizes the response.
 6. Cloudia renders the plain-text `reply` and derives an avatar expression from the normalized workflow result.
 
-Provider failures use a generic localized message and a retry button. Do not link to a contact form: corsweb keeps no form (corsweb ADR-0005, 2026-09-13 revision) and its /contact/ page only reopens this chat, so the link would loop (corsweb #352). Do not display upstream response bodies, status details, credentials, or raw model output.
+Provider failures use a generic localized message and a retry button. The notice also opens this app's own message form. Do not link to a contact form on corsweb: corsweb keeps no form (corsweb ADR-0005, 2026-09-13 revision) and its /contact/ page only reopens this chat, so the link would loop (corsweb #352). Do not display upstream response bodies, status details, credentials, or raw model output.
 
 ### PII Boundary
 
@@ -56,6 +56,11 @@ Provider failures use a generic localized message and a retry button. Do not lin
 
 - `intake` is the default, polite B2B contact flow.
 - `ambassador` is enabled with `?mode=ambassador` and uses the same server gateway.
+- The first screen asks for an industry and a topic (`constants/consultation.ts`), then starts the conversation. The pair is
+  sent as the optional `industry` and `topic` enums and is never turned into `source=industry-*`. The values are shared with
+  corsweb's Worker through `constants/fixtures/consultation-selection.v1.json`; change both repositories together.
+- `components/MessageForm.tsx` sends a message without the AI, straight to `/api/contact/submit`. Deep link:
+  `?form=message&topic=<topic>&industry=<industry>` (allow-listed values only).
 - The seven canonical intent keys live in `constants/intents.ts`; unknown values normalize to no selection.
 - Contact embedding uses the same-origin API by default and may set `?intent=` for initial selection.
 
