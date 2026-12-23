@@ -3,15 +3,15 @@ import { v4 as uuidv4 } from 'uuid';
 import ChatInput from './components/ChatInput';
 import ChatMessage from './components/ChatMessage';
 import ExpressionAvatar from './components/ExpressionAvatar';
-import ContractorInquiryPanel from './components/ContractorInquiryPanel';
 import { companyPageHref, materialRequestHref } from './constants/siteLinks';
-import IntentPicker from './components/IntentPicker';
+import ConsultationPicker from './components/ConsultationPicker';
 import PiiNotice from './components/PiiNotice';
 import PrivacyPolicyLink from './components/PrivacyPolicyLink';
 import IntroPanel from './components/IntroPanel';
 import SiteHeader from './components/SiteHeader';
 import SiteFooterBar from './components/SiteFooterBar';
 import HandoffForm, { HandoffValues } from './components/HandoffForm';
+import MessageForm, { type MessageFormSubmission } from './components/MessageForm';
 import FallbackNotice from './components/FallbackNotice';
 import FaqResolutionPrompt from './components/FaqResolutionPrompt';
 import { Message, Emotion, ContactIntent, AppMode } from './types';
@@ -28,6 +28,15 @@ import {
 } from './utils/returnTarget';
 import { getIntentDisplayLabel, parseContactIntent } from './constants/intents';
 import { parseEntrySourceFromSearch } from './constants/entrySources';
+import {
+  INITIAL_CONSULTATION,
+  consultationIndustryLabel,
+  consultationTopicLabel,
+  industryFromEntrySource,
+  needsSalesNote,
+  topicIntent,
+  type ConsultationSelection,
+} from './constants/consultation';
 import { contactSessionKey } from './constants/contactEntryRoute';
 import { historyHasIndustryReception, industryLabel, industryOpening, industryPrivacyBoundary, industryQuestion } from './constants/industryGuidance';
 import { showDirectHandoff, showReadyHandoff } from './utils/inquiryPath';
@@ -69,6 +78,9 @@ const EMPTY_HANDOFF_VALUES: HandoffValues = {
   company: '',
   message: '',
 };
+
+/** The start reply is fixed text, so a longer wait means the connection is slow. */
+const SLOW_START_MS = 8000;
 
 function sessionStorageKey(mode: AppMode, locale: string, intent: ContactIntent | null): string {
   return contactSessionKey(`cloudia:contact-session:${mode}:${locale}:${intent ?? 'none'}`, INITIAL_ENTRY_ROUTE);
@@ -169,20 +181,31 @@ const App: React.FC = () => {
   const industryQuestionText = appMode === 'intake' ? industryQuestion(entrySource, locale) : null;
   const industryName = industryQuestionText ? industryLabel(entrySource, locale) : null;
   const industryBoundaryText = appMode === 'intake' ? industryPrivacyBoundary(entrySource, locale) : null;
+  // 最初の画面で選んだ業種と相談内容。URL には書かない。業種のページから来た人には業種を聞き直さない。
+  const [selection, setSelection] = useState<ConsultationSelection>(() => ({
+    industry: industryFromEntrySource(entrySource) ?? INITIAL_CONSULTATION.industry,
+    topic: INITIAL_CONSULTATION.topic,
+  }));
   const [sessionId, setSessionId] = useState<string | null>(() => readSessionId(appMode, locale, selectedIntent));
   const idempotencyKeyRef = useRef(uuidv4());
+  const messageIdempotencyKeyRef = useRef(uuidv4());
   const initialIntentFromUrlRef = useRef(selectedIntent);
   const autoStartPendingRef = useRef(Boolean(selectedIntent));
   const startAttemptRef = useRef<string | null>(null);
   const messagesRef = useRef<Message[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const handoffEntryRef = useRef<HTMLButtonElement>(null);
+  const leaveMessageEntryRef = useRef<HTMLButtonElement>(null);
   const returnToHandoffEntryRef = useRef(false);
+  const returnToMessageEntryRef = useRef(false);
   const [intentStartState, setIntentStartState] = useState<'idle' | 'starting' | 'started'>('idle');
   const [readyForContact, setReadyForContact] = useState(false);
   const [showHandoff, setShowHandoff] = useState(false);
+  const [showMessageForm, setShowMessageForm] = useState(appMode === 'intake' && INITIAL_CONSULTATION.openMessageForm);
+  const [slowStart, setSlowStart] = useState(false);
   const [handoffFailed, setHandoffFailed] = useState(false);
   const [handoffDraft, setHandoffDraft] = useState<HandoffValues>(EMPTY_HANDOFF_VALUES);
+  const [messageDraft, setMessageDraft] = useState<HandoffValues>(EMPTY_HANDOFF_VALUES);
   const [conversationSummary, setConversationSummary] = useState('');
   const [structuredLead, setStructuredLead] = useState<StructuredLead>({});
   const [contractorDraft, setContractorDraft] = useState<HandoffValues>(EMPTY_HANDOFF_VALUES);
@@ -222,6 +245,10 @@ const App: React.FC = () => {
     startAttemptRef.current = null;
     if (initialIntentFromUrlRef.current) {
       autoStartPendingRef.current = true;
+    } else {
+      // 言語を切り替えると会話は最初に戻る。選び終えた状態が残ると、始める操作がなくなる。
+      setSelectedIntent(null);
+      setSelection((current) => ({ ...current, topic: INITIAL_CONSULTATION.topic }));
     }
   }, [t, appMode]);
 
@@ -231,10 +258,25 @@ const App: React.FC = () => {
 
   const chatReady = appMode === 'ambassador' || intentStartState === 'started';
 
+  const formOpen = showHandoff || showMessageForm;
+
   useEffect(() => {
-    if (!chatReady || isLoading) return;
+    if (!chatReady || isLoading || showMessageForm) return;
     inputRef.current?.focus();
-  }, [chatReady, isLoading]);
+  }, [chatReady, isLoading, showMessageForm]);
+
+  useEffect(() => {
+    setSlowStart(false);
+    if (activeRequest !== 'start') return undefined;
+    const timer = window.setTimeout(() => setSlowStart(true), SLOW_START_MS);
+    return () => window.clearTimeout(timer);
+  }, [activeRequest]);
+
+  useEffect(() => {
+    if (showMessageForm || !returnToMessageEntryRef.current) return;
+    returnToMessageEntryRef.current = false;
+    leaveMessageEntryRef.current?.focus();
+  }, [showMessageForm]);
 
   useEffect(() => {
     if (showHandoff || !returnToHandoffEntryRef.current) return;
@@ -245,12 +287,12 @@ const App: React.FC = () => {
   useEffect(() => {
     const list = listRef.current;
     if (!list) return;
-    if (messageListScrollTarget(messages.length, isLoading, showHandoff) === 'top') {
+    if (messageListScrollTarget(messages.length, isLoading, formOpen) === 'top') {
       list.scrollTo({ top: 0 });
       return;
     }
     list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
-  }, [messages, isLoading, showHandoff]);
+  }, [messages, isLoading, formOpen]);
 
   const beginRequest = useCallback((kind: 'start' | 'chat' | 'submit'): AbortController => {
     requestAbortRef.current?.abort();
@@ -304,8 +346,12 @@ const App: React.FC = () => {
     setShowFaqPrompt(shouldPromptFaqResolution(result));
   }, [markFaqResolved]);
 
-  const startConversation = useCallback(async (intent: ContactIntent, requestedSessionId = sessionId) => {
-    const attemptKey = `${locale}:${intent}`;
+  const startConversation = useCallback(async (
+    intent: ContactIntent,
+    requestedSessionId = sessionId,
+    chosen: ConsultationSelection = selection,
+  ) => {
+    const attemptKey = `${locale}:${intent}:${chosen.industry ?? ''}:${chosen.topic ?? ''}`;
     if (startAttemptRef.current === attemptKey || intentStartState === 'started') return;
 
     startAttemptRef.current = attemptKey;
@@ -322,6 +368,7 @@ const App: React.FC = () => {
         intent,
         sessionId: requestedSessionId,
         entrySource,
+        ...chosen,
       }, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (result.sessionId) {
@@ -355,20 +402,18 @@ const App: React.FC = () => {
     } finally {
       finishRequest(controller);
     }
-  }, [appMode, applyFaqResolutionFromResult, beginRequest, entrySource, finishRequest, intentStartState, locale, sessionId]);
+  }, [appMode, applyFaqResolutionFromResult, beginRequest, entrySource, finishRequest, intentStartState, locale, selection, sessionId]);
 
-  const handleSelectIntent = useCallback((intent: ContactIntent) => {
-    const requestedSessionId = selectedIntent === intent ? sessionId : null;
-    if (selectedIntent !== intent) setSessionId(null);
+  const chooseConsultation = useCallback((next: ConsultationSelection) => {
+    setSelection(next);
+    if (!next.industry || !next.topic) return;
+    // 業種と相談内容がそろったら会話を始める。選び直したときに前の会話を引き継がない。
+    const intent = topicIntent(next.topic);
     setSelectedIntent(intent);
+    setSessionId(null);
     autoStartPendingRef.current = false;
-    if (typeof window !== 'undefined') {
-      const url = new URL(window.location.href);
-      url.searchParams.set('intent', intent);
-      window.history.replaceState({}, '', url.toString());
-    }
-    void startConversation(intent, requestedSessionId);
-  }, [selectedIntent, sessionId, startConversation]);
+    void startConversation(intent, null, next);
+  }, [startConversation]);
 
   useEffect(() => {
     if (
@@ -408,6 +453,7 @@ const App: React.FC = () => {
         intent: selectedIntent,
         sessionId,
         entrySource,
+        ...selection,
       }, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (result.sessionId) {
@@ -449,7 +495,7 @@ const App: React.FC = () => {
     } finally {
       finishRequest(controller);
     }
-  }, [applyFaqResolutionFromResult, beginRequest, entrySource, finishRequest, industryName, messages, locale, appMode, selectedIntent, submitted, sessionId]);
+  }, [applyFaqResolutionFromResult, beginRequest, entrySource, finishRequest, industryName, messages, locale, appMode, selectedIntent, selection, submitted, sessionId]);
 
   const handleRetryChat = useCallback(() => {
     if (lastFailedInput) void handleSendMessage(lastFailedInput, true);
@@ -485,6 +531,9 @@ const App: React.FC = () => {
     setCurrentEmotion(Emotion.ENJOYING);
     setReadyForContact(false);
     setShowHandoff(false);
+    setShowMessageForm(false);
+    setMessageDraft(EMPTY_HANDOFF_VALUES);
+    setSelection({ industry: industryFromEntrySource(entrySource), topic: null });
     setHandoffDraft(EMPTY_HANDOFF_VALUES);
     setContractorDraft(EMPTY_HANDOFF_VALUES);
     setConversationSummary('');
@@ -501,13 +550,14 @@ const App: React.FC = () => {
     initialIntentFromUrlRef.current = null;
     autoStartPendingRef.current = false;
     idempotencyKeyRef.current = uuidv4();
+    messageIdempotencyKeyRef.current = uuidv4();
     submitLockRef.current = false;
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       url.searchParams.delete('intent');
       window.history.replaceState({}, '', url.toString());
     }
-  }, [appMode, handleStopRequest, locale, messages.length, selectedIntent, submitted, t]);
+  }, [appMode, entrySource, handleStopRequest, locale, messages.length, selectedIntent, submitted, t]);
 
   const handleHandoff = useCallback(async (values: HandoffValues) => {
     if (submitLockRef.current || submitted || !values.message.trim()) return;
@@ -568,18 +618,70 @@ const App: React.FC = () => {
     }
   }, [appMode, beginRequest, conversationSummary, contractorInquiry, entrySource, finishRequest, industryName, locale, selectedIntent, structuredLead, classification, sessionId, submitted, t]);
 
+  const handleLeaveMessage = useCallback(async (submission: MessageFormSubmission) => {
+    if (submitLockRef.current || submitted) return;
+    submitLockRef.current = true;
+    setHandoffFailed(false);
+    const controller = beginRequest('submit');
+    const industryText = consultationIndustryLabel(submission.industry, locale);
+    const topicText = consultationTopicLabel(submission.topic, locale);
+    try {
+      const submitResult = await submitContactInquiry({
+        // 会話を経ていないので、session には結びつけない。
+        sessionId: null,
+        idempotencyKey: messageIdempotencyKeyRef.current,
+        name: submission.name,
+        email: submission.email,
+        company: submission.company,
+        message: submission.message,
+        summaryText: locale === 'ja'
+          ? `伝言フォーム / 業種: ${industryText} / 相談したいこと: ${topicText}`
+          : `Message form / Industry: ${industryText} / Topic: ${topicText}`,
+        structuredLead: {
+          purpose: topicText,
+          industryRole: industryText,
+          contactReason: '伝言フォームからの連絡',
+        },
+        classification: '',
+        intent: topicIntent(submission.topic),
+        entrySource,
+        fromMessageForm: true,
+        website: '',
+      }, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setMessageDraft(EMPTY_HANDOFF_VALUES);
+      setLastFailedInput(null);
+      setApiDegraded(false);
+      setSubmitted(true);
+      setShowMessageForm(false);
+      const success = handoffSuccessMessage(submitResult.receiptId);
+      setMessages((prev) => [
+        ...prev,
+        { id: uuidv4(), text: t(success.textKey, success.replacements), sender: 'ai', emotion: Emotion.HAPPY },
+      ]);
+      setCurrentEmotion(Emotion.HAPPY);
+    } catch (error) {
+      if (controller.signal.aborted || isAbortError(error)) return;
+      setHandoffFailed(true);
+      setCurrentEmotion(Emotion.SAD);
+    } finally {
+      submitLockRef.current = false;
+      finishRequest(controller);
+    }
+  }, [beginRequest, entrySource, finishRequest, locale, submitted, t]);
+
   const displayEmotion = isLoading ? Emotion.THINKING : currentEmotion;
   const pathInput = {
     appMode,
     submitted,
-    showHandoff,
+    showHandoff: formOpen,
     readyForContact,
     faqResolved,
     showFaqPrompt,
     classification,
   };
   const readyHandoffVisible = showReadyHandoff(pathInput);
-  const directHandoffVisible = showDirectHandoff(pathInput) && (Boolean(industryQuestionText) || messages.length > 1 || apiDegraded);
+  const directHandoffVisible = showDirectHandoff(pathInput) && messages.length > 1 && !apiDegraded;
   const openHandoff = () => {
     setContractorInquiry(false);
     const userMessages = messages.filter((message) => message.sender === 'user').reverse();
@@ -606,6 +708,11 @@ const App: React.FC = () => {
     }));
     setShowHandoff(true);
   };
+  const openMessageForm = () => {
+    if (activeRequest) handleStopRequest();
+    setHandoffFailed(false);
+    setShowMessageForm(true);
+  };
   // 一般の入口では来訪者が自分で選ぶ。流入タグを契約の有無の判定には使わない。
   const contractorEntryVisible =
     appMode === 'intake' &&
@@ -613,14 +720,14 @@ const App: React.FC = () => {
     !selectedIntent &&
     intentStartState !== 'started' &&
     !submitted &&
-    !showHandoff &&
+    !formOpen &&
     messages.length === 1;
   const materialsEntryVisible =
     appMode === 'intake' &&
     !industryQuestionText &&
     intentStartState !== 'started' &&
     !submitted &&
-    !showHandoff;
+    !formOpen;
   const thread = displayThread(messages, {
     openingText: industryQuestionText,
     dropOpening: intentStartState === 'started' && historyHasIndustryReception(messages, entrySource, locale),
@@ -642,7 +749,7 @@ const App: React.FC = () => {
           returnLabel={returnHref && returnLabelKey ? t(returnLabelKey) : null}
           locale={locale}
           onSelectLocale={setLocale}
-          contentHasHeading={Boolean(industryName) || showHandoff}
+          contentHasHeading={Boolean(industryName) || formOpen}
           showMockBadge={isContactChatMock() && appMode === 'intake'}
         />
       )}
@@ -656,9 +763,9 @@ const App: React.FC = () => {
 
       <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <section
-          className={`mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col bg-white shadow-sm ${showHandoff ? 'overflow-y-auto' : 'overflow-hidden'}`}
+          className={`mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col bg-white shadow-sm ${formOpen ? 'overflow-y-auto' : 'overflow-hidden'}`}
         >
-          {!showHandoff && showNewConversation({ selectedIntent, messageCount: messages.length, submitted }) && (
+          {!formOpen && showNewConversation({ selectedIntent, messageCount: messages.length, submitted }) && (
             <div
               data-testid="conversation-actions"
               className="flex min-h-11 shrink-0 items-center justify-end px-3 pt-1"
@@ -673,7 +780,7 @@ const App: React.FC = () => {
             </div>
           )}
 
-          {isLoading && activeRequest && !showHandoff && (
+          {isLoading && activeRequest && !formOpen && (
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2 text-xs text-slate-500" role="status">
               <span>{t('thinking')}</span>
               <button
@@ -688,7 +795,7 @@ const App: React.FC = () => {
 
           <div
             ref={listRef}
-            className={`${showHandoff ? 'hidden' : 'flex'} min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-white p-3 custom-scrollbar sm:p-5`}
+            className={`${formOpen ? 'hidden' : 'flex'} min-h-0 flex-1 flex-col gap-2 overflow-y-auto bg-white p-3 custom-scrollbar sm:p-5`}
             aria-live="polite"
             aria-relevant="additions"
             aria-busy={isLoading}
@@ -717,33 +824,35 @@ const App: React.FC = () => {
                       <PiiNotice note={industryBoundaryText ?? undefined} compact />
                     </div>
                     {messages.length === 1 && (
-                      <IntentPicker
-                        selected={selectedIntent}
-                        onSelect={handleSelectIntent}
+                      <ConsultationPicker
+                        selection={selection}
+                        askIndustry={!industryName}
+                        onSelectIndustry={(industry) => chooseConsultation({ ...selection, industry })}
+                        onSelectTopic={(topic) => chooseConsultation({ ...selection, topic })}
                         disabled={isLoading || submitted || intentStartState === 'starting'}
                         describedBy="cloudia-pii-note"
                       />
                     )}
-                    {contractorEntryVisible && (
-                      <ContractorInquiryPanel
-                        buttonRef={handoffEntryRef}
-                        onInquire={openContractorHandoff}
-                        disabled={isLoading || intentStartState === 'starting'}
-                      />
+                    {needsSalesNote(selection) && !submitted && (
+                      <p role="status" className="text-sm text-slate-700">{t('salesNote')}</p>
                     )}
                   </div>
                 )}
-                {appMode === 'intake' && index === 0 && msg.sender === 'ai' && intentStartState === 'started' && selectedIntent && (
+                {appMode === 'intake' && index === 0 && msg.sender === 'ai' && selectedIntent && !selection.topic && (
                   <p className="ml-10 mt-0.5 max-w-2xl text-xs text-slate-600" role="status">
                     {t('intentSelected', { label: getIntentDisplayLabel(selectedIntent, locale) })}
                   </p>
                 )}
-                {index === 0 && msg.sender === 'ai' && !showHandoff && !submitted && (appMode !== 'intake' || intentStartState !== 'started') && (
+                {index === 0 && msg.sender === 'ai' && !formOpen && !submitted && (appMode !== 'intake' || intentStartState !== 'started') && (
                   <IntroPanel
                     mode={appMode}
                     modeSwitchHref={buildModeHref(appMode === 'ambassador' ? null : 'ambassador')}
-                    siteSearch={siteSearch}
-                    calendarTarget={embedMode ? '_top' : undefined}
+                    linkTarget={embedMode ? '_top' : undefined}
+                    onLeaveMessage={appMode === 'intake' && messages.length === 1 ? openMessageForm : undefined}
+                    leaveMessageRef={leaveMessageEntryRef}
+                    onContractorInquiry={contractorEntryVisible ? openContractorHandoff : undefined}
+                    contractorRef={handoffEntryRef}
+                    disabled={isLoading}
                     materialsHref={materialsEntryVisible ? materialRequestHref(locale, siteSearch) : undefined}
                   />
                 )}
@@ -807,6 +916,23 @@ const App: React.FC = () => {
             />
           )}
 
+          {showMessageForm && !submitted && (
+            <MessageForm
+              values={messageDraft}
+              onChange={setMessageDraft}
+              selection={selection}
+              onSelectionChange={setSelection}
+              disabled={isLoading}
+              submitFailed={handoffFailed}
+              onBack={() => {
+                returnToMessageEntryRef.current = true;
+                setHandoffFailed(false);
+                setShowMessageForm(false);
+              }}
+              onSubmit={handleLeaveMessage}
+            />
+          )}
+
           {faqResolved && (
             <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3">
               <button
@@ -832,7 +958,9 @@ const App: React.FC = () => {
           )}
 
           <FallbackNotice
-            visible={apiDegraded && !showHandoff}
+            visible={(apiDegraded || slowStart) && !formOpen}
+            slow={!apiDegraded}
+            onLeaveMessage={appMode !== 'intake' ? undefined : messages.length > 1 ? openHandoff : openMessageForm}
             onRetry={
               intentStartState === 'idle' && selectedIntent
                 ? handleRetryStart
@@ -851,13 +979,13 @@ const App: React.FC = () => {
                 disabled={isLoading}
                 className="min-h-11 text-left text-sm font-medium text-navy underline underline-offset-2 hover:text-navy-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy disabled:text-slate-400"
               >
-                {t(messages.length > 1 ? 'showHandoff' : 'skipChatHandoff')}
+                {t('showHandoff')}
               </button>
             </div>
           )}
 
           {!submitted && !faqResolved && (
-            <div hidden={showHandoff} className="shrink-0 border-t border-slate-200 bg-white px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-4">
+            <div hidden={formOpen} className="shrink-0 border-t border-slate-200 bg-white px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-4">
               <ChatInput
                 key={idempotencyKeyRef.current}
                 onSendMessage={handleSendMessage}

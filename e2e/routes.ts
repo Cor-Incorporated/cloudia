@@ -27,6 +27,8 @@ export const CLOUDIA_ROUTES: CloudiaRoute[] = [
   ...ENTRY_SOURCES.filter((source) => !(INDUSTRY_ENTRY_SOURCES as readonly string[]).includes(source)).map(
     (source) => route(`entry-${source}`, `source=${source}`),
   ),
+  route('message-form-ja', 'form=message'),
+  route('message-form-en', 'form=message&locale=en'),
   route('industry-intent-medical-contract', 'source=industry-medical&intent=contract-dev'),
   route('industry-intent-education-grift', 'source=industry-education&intent=grift-team-beta'),
 ];

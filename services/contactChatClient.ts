@@ -6,6 +6,7 @@ import type { AppMode, ContactIntent } from '../types';
 import type { Locale } from '../translations';
 import { isIndustryEntrySource, parseEntrySourceValue, type EntrySource } from '../constants/entrySources';
 import { parseContactIntent } from '../constants/intents';
+import { parseConsultationIndustry, parseConsultationTopic } from '../constants/consultation';
 import { readContactEntryRoute } from '../constants/contactEntryRoute';
 import { summaryWithEntrySource, withIndustryContext } from '../constants/industryGuidance';
 
@@ -69,6 +70,9 @@ export interface ContactChatContext {
   /** Prefer `entrySource`. `source` remains for callers that already pass the client tag. */
   source?: ChatTrafficSource;
   entrySource?: unknown;
+  /** The visitor's choices on the first screen. Unknown values are dropped. */
+  industry?: unknown;
+  topic?: unknown;
   /**
    * Optional Cloudflare Turnstile token. Chat does not require one (ADR-0006);
    * the contact-chat Worker verifies Turnstile on /submit. The local intake
@@ -96,6 +100,8 @@ interface NormalizedChatContext {
   intent: ContactIntent | null;
   sessionId: string;
   source: ChatTrafficSource;
+  /** Spread into the request body, so an empty choice sends no key. */
+  selection: { industry?: string; topic?: string };
   turnstileToken?: string;
 }
 
@@ -108,12 +114,15 @@ function normalizeTurnstileToken(token: string | null | undefined): string | und
 
 function normalizeChatContext(context: ContactChatContext): NormalizedChatContext {
   const turnstileToken = normalizeTurnstileToken(context.turnstileToken);
+  const industry = parseConsultationIndustry(context.industry);
+  const topic = parseConsultationTopic(context.topic);
   return {
     mode: context.mode === 'ambassador' ? 'ambassador' : 'intake',
     locale: context.locale === 'ja' ? 'ja' : 'en',
     intent: parseContactIntent(context.intent),
     sessionId: typeof context.sessionId === 'string' && context.sessionId.trim() ? context.sessionId.trim() : '',
     source: resolveChatTrafficSource(context.entrySource ?? context.source),
+    selection: { ...(industry ? { industry } : {}), ...(topic ? { topic } : {}) },
     ...(turnstileToken ? { turnstileToken } : {}),
   };
 }
@@ -169,6 +178,11 @@ export interface SubmitPayload {
   intent?: ContactIntent | null;
   source?: string;
   entrySource?: unknown;
+  /**
+   * True for the message form. It has no conversation to withhold, and the
+   * Worker would drop the chosen industry and topic with `shareConversation: false`.
+   */
+  fromMessageForm?: boolean;
   turnstileToken?: string;
   website?: string; // honeypot — always ''
 }
@@ -271,6 +285,7 @@ export async function postContactChat(
       locale: normalizedContext.locale,
       intent: normalizedContext.intent,
       source: normalizedContext.source,
+      ...normalizedContext.selection,
       entryRoute: INITIAL_ENTRY_ROUTE,
       ...(normalizedContext.sessionId ? { sessionId: normalizedContext.sessionId } : {}),
       ...(normalizedContext.turnstileToken ? { turnstileToken: normalizedContext.turnstileToken } : {}),
@@ -322,6 +337,7 @@ export async function postContactChatStart(
       locale: normalizedContext.locale,
       intent: normalizedContext.intent,
       source: normalizedContext.source,
+      ...normalizedContext.selection,
       entryRoute: INITIAL_ENTRY_ROUTE,
       ...(normalizedContext.sessionId ? { sessionId: normalizedContext.sessionId } : {}),
       ...(normalizedContext.turnstileToken ? { turnstileToken: normalizedContext.turnstileToken } : {}),
@@ -351,7 +367,7 @@ export async function postContactSubmit(
   const intentTag = payload.intent ? `[intent:${payload.intent}] ` : '';
   const body = {
     sessionId: payload.sessionId || undefined,
-    ...(isIndustryEntrySource(parseEntrySourceValue(payload.entrySource ?? payload.source))
+    ...(!payload.fromMessageForm && isIndustryEntrySource(parseEntrySourceValue(payload.entrySource ?? payload.source))
       ? { shareConversation: false }
       : {}),
     idempotencyKey: payload.idempotencyKey,
