@@ -14,7 +14,7 @@ function renderForm(submitFailed = false): string {
   return renderToStaticMarkup(
     <LanguageProvider>
       <HandoffForm
-        submitFailed={submitFailed}
+        submitFailed={submitFailed ? 'handoffSubmitError' : null}
         values={{ name: '', email: '', company: '', message: '' }}
         onChange={() => undefined}
         onBack={() => undefined}

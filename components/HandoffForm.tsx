@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
+import BotCheck, { type BotCheckHandle } from './BotCheck';
 import PrivacyPolicyLink from './PrivacyPolicyLink';
 
 export interface HandoffValues {
@@ -9,17 +10,21 @@ export interface HandoffValues {
   message: string;
 }
 
+/** Translation key of the message shown above the submit button. */
+export type SubmitFailure = 'handoffSubmitError' | 'botCheckInteractive' | 'botCheckRejected';
+
 interface HandoffFormProps {
   values: HandoffValues;
   onChange: (values: HandoffValues) => void;
   disabled?: boolean;
-  submitFailed?: boolean;
+  submitFailed?: SubmitFailure | null;
+  botCheckRef?: React.Ref<BotCheckHandle>;
   onBack: () => void;
   onCancel: () => void;
   onSubmit: (values: HandoffValues) => void;
 }
 
-const HandoffForm: React.FC<HandoffFormProps> = ({ values, onChange, disabled, submitFailed, onBack, onCancel, onSubmit }) => {
+const HandoffForm: React.FC<HandoffFormProps> = ({ values, onChange, disabled, submitFailed, botCheckRef, onBack, onCancel, onSubmit }) => {
   const { t } = useLanguage();
   // honeypot
   const [website, setWebsite] = useState('');
@@ -127,7 +132,7 @@ const HandoffForm: React.FC<HandoffFormProps> = ({ values, onChange, disabled, s
       </div>
       {submitFailed && (
         <p id="handoff-submit-error" role="alert" className="text-sm text-red-800">
-          {t('handoffSubmitError')}
+          {t(submitFailed)}
         </p>
       )}
       {collectContact && (
@@ -136,6 +141,7 @@ const HandoffForm: React.FC<HandoffFormProps> = ({ values, onChange, disabled, s
           <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800">{values.message.trim()}</p>
         </section>
       )}
+      {collectContact && <BotCheck ref={botCheckRef} />}
       {/* The submit button comes first: in the narrow launcher panel the
           buttons stack, and the primary action should not sit below the fold. */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

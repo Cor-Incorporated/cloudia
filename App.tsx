@@ -10,8 +10,9 @@ import PrivacyPolicyLink from './components/PrivacyPolicyLink';
 import IntroPanel from './components/IntroPanel';
 import SiteHeader from './components/SiteHeader';
 import SiteFooterBar from './components/SiteFooterBar';
-import HandoffForm, { HandoffValues } from './components/HandoffForm';
+import HandoffForm, { HandoffValues, type SubmitFailure } from './components/HandoffForm';
 import MessageForm, { type MessageFormSubmission } from './components/MessageForm';
+import type { BotCheckHandle } from './components/BotCheck';
 import FallbackNotice from './components/FallbackNotice';
 import FaqResolutionPrompt from './components/FaqResolutionPrompt';
 import { Message, Emotion, ContactIntent, AppMode } from './types';
@@ -41,6 +42,7 @@ import { contactSessionKey } from './constants/contactEntryRoute';
 import { historyHasIndustryReception, industryLabel, industryOpening, industryPrivacyBoundary, industryQuestion } from './constants/industryGuidance';
 import { showDirectHandoff, showReadyHandoff } from './utils/inquiryPath';
 import {
+  BotCheckRejectedError,
   INITIAL_ENTRY_ROUTE,
   isContactChatMock,
   postContactChat,
@@ -203,7 +205,8 @@ const App: React.FC = () => {
   const [showHandoff, setShowHandoff] = useState(false);
   const [showMessageForm, setShowMessageForm] = useState(appMode === 'intake' && INITIAL_CONSULTATION.openMessageForm);
   const [slowStart, setSlowStart] = useState(false);
-  const [handoffFailed, setHandoffFailed] = useState(false);
+  const [handoffFailed, setHandoffFailed] = useState<SubmitFailure | null>(null);
+  const botCheckRef = useRef<BotCheckHandle>(null);
   const [handoffDraft, setHandoffDraft] = useState<HandoffValues>(EMPTY_HANDOFF_VALUES);
   const [messageDraft, setMessageDraft] = useState<HandoffValues>(EMPTY_HANDOFF_VALUES);
   const [conversationSummary, setConversationSummary] = useState('');
@@ -231,7 +234,7 @@ const App: React.FC = () => {
     setCurrentEmotion(Emotion.ENJOYING);
     setReadyForContact(false);
     setShowHandoff(false);
-    setHandoffFailed(false);
+    setHandoffFailed(null);
     setHandoffDraft(EMPTY_HANDOFF_VALUES);
     setContractorDraft(EMPTY_HANDOFF_VALUES);
     setConversationSummary('');
@@ -518,7 +521,7 @@ const App: React.FC = () => {
     }
 
     handleStopRequest();
-    setHandoffFailed(false);
+    setHandoffFailed(null);
     forgetSessionId(appMode, locale, selectedIntent);
     setSelectedIntent(null);
     setSessionId(null);
@@ -562,7 +565,7 @@ const App: React.FC = () => {
   const handleHandoff = useCallback(async (values: HandoffValues) => {
     if (submitLockRef.current || submitted || !values.message.trim()) return;
     submitLockRef.current = true;
-    setHandoffFailed(false);
+    setHandoffFailed(null);
     const controller = beginRequest('submit');
     try {
       let submissionSessionId = sessionId;
@@ -581,7 +584,14 @@ const App: React.FC = () => {
         setSessionId(submissionSessionId);
       }
       const lead = contractorInquiry ? { ...structuredLead, contactReason: '既存契約の相談' } : structuredLead;
+      const botCheck = await botCheckRef.current?.read();
+      if (controller.signal.aborted) return;
+      if (botCheck?.status === 'interactive') {
+        setHandoffFailed('botCheckInteractive');
+        return;
+      }
       const submitResult = await submitContactInquiry({
+        turnstileToken: botCheck?.token,
         sessionId: submissionSessionId,
         idempotencyKey: idempotencyKeyRef.current,
         name: values.name,
@@ -610,7 +620,8 @@ const App: React.FC = () => {
       setApiDegraded(false);
     } catch (error) {
       if (controller.signal.aborted || isAbortError(error)) return;
-      setHandoffFailed(true);
+      botCheckRef.current?.reset();
+      setHandoffFailed(error instanceof BotCheckRejectedError ? 'botCheckRejected' : 'handoffSubmitError');
       setCurrentEmotion(Emotion.SAD);
     } finally {
       submitLockRef.current = false;
@@ -621,12 +632,19 @@ const App: React.FC = () => {
   const handleLeaveMessage = useCallback(async (submission: MessageFormSubmission) => {
     if (submitLockRef.current || submitted) return;
     submitLockRef.current = true;
-    setHandoffFailed(false);
+    setHandoffFailed(null);
     const controller = beginRequest('submit');
     const industryText = consultationIndustryLabel(submission.industry, locale);
     const topicText = consultationTopicLabel(submission.topic, locale);
     try {
+      const botCheck = await botCheckRef.current?.read();
+      if (controller.signal.aborted) return;
+      if (botCheck?.status === 'interactive') {
+        setHandoffFailed('botCheckInteractive');
+        return;
+      }
       const submitResult = await submitContactInquiry({
+        turnstileToken: botCheck?.token,
         // 会話を経ていないので、session には結びつけない。
         sessionId: null,
         idempotencyKey: messageIdempotencyKeyRef.current,
@@ -662,7 +680,8 @@ const App: React.FC = () => {
       setCurrentEmotion(Emotion.HAPPY);
     } catch (error) {
       if (controller.signal.aborted || isAbortError(error)) return;
-      setHandoffFailed(true);
+      botCheckRef.current?.reset();
+      setHandoffFailed(error instanceof BotCheckRejectedError ? 'botCheckRejected' : 'handoffSubmitError');
       setCurrentEmotion(Emotion.SAD);
     } finally {
       submitLockRef.current = false;
@@ -710,7 +729,7 @@ const App: React.FC = () => {
   };
   const openMessageForm = () => {
     if (activeRequest) handleStopRequest();
-    setHandoffFailed(false);
+    setHandoffFailed(null);
     setShowMessageForm(true);
   };
   // 一般の入口では来訪者が自分で選ぶ。流入タグを契約の有無の判定には使わない。
@@ -906,9 +925,10 @@ const App: React.FC = () => {
               onChange={contractorInquiry ? setContractorDraft : setHandoffDraft}
               disabled={isLoading}
               submitFailed={handoffFailed}
+              botCheckRef={botCheckRef}
               onBack={() => {
                 returnToHandoffEntryRef.current = true;
-                setHandoffFailed(false);
+                setHandoffFailed(null);
                 setShowHandoff(false);
               }}
               onCancel={handleStartNewConversation}
@@ -924,9 +944,10 @@ const App: React.FC = () => {
               onSelectionChange={setSelection}
               disabled={isLoading}
               submitFailed={handoffFailed}
+              botCheckRef={botCheckRef}
               onBack={() => {
                 returnToMessageEntryRef.current = true;
-                setHandoffFailed(false);
+                setHandoffFailed(null);
                 setShowMessageForm(false);
               }}
               onSubmit={handleLeaveMessage}

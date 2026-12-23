@@ -5,8 +5,45 @@ test.use({ baseURL: 'http://127.0.0.1:4174/contact/chat/' });
 
 type Body = Record<string, any>;
 
+type BotCheckMode = 'token' | 'interactive' | 'blocked';
+
+/** Stands in for Cloudflare's script. Each render or reset hands out a new token. */
+async function mockTurnstile(page: Page, mode: BotCheckMode) {
+  await page.route('https://challenges.cloudflare.com/**', (route) => (mode === 'blocked'
+    ? route.abort()
+    : route.fulfill({
+      contentType: 'text/javascript',
+      body: `(() => {
+        let count = 0, current;
+        const pass = () => { count += 1; current.callback('token-' + count); };
+        window.turnstile = {
+          render(container, options) {
+            current = options;
+            window.__turnstileOptions = { sitekey: options.sitekey, action: options.action, language: options.language };
+            if (${mode === 'interactive'}) {
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.textContent = '人間であることを確認';
+              button.style.minHeight = '44px';
+              button.onclick = () => { options['after-interactive-callback'](); pass(); };
+              container.append(button);
+              options['before-interactive-callback']();
+            } else setTimeout(pass, 50);
+            return 'widget-1';
+          },
+          reset() { setTimeout(pass, 50); },
+          remove() {},
+        };
+      })();`,
+    })));
+}
+
 /** Answers the contact API in the page, so nothing leaves the machine. */
-async function mockApi(page: Page, options: { failStart?: boolean; failSubmitOnce?: boolean } = {}) {
+async function mockApi(page: Page, options: {
+  failStart?: boolean; failSubmitOnce?: boolean; botCheck?: BotCheckMode; rejectBotCheckOnce?: boolean;
+} = {}) {
+  await mockTurnstile(page, options.botCheck ?? 'token');
+  let rejections = options.rejectBotCheckOnce ? 1 : 0;
   const calls: { path: string; body: Body }[] = [];
   let submitFailures = options.failSubmitOnce ? 1 : 0;
   await page.route('**/api/contact/**', async (route) => {
@@ -14,6 +51,7 @@ async function mockApi(page: Page, options: { failStart?: boolean; failSubmitOnc
     calls.push({ path, body: route.request().postDataJSON() });
     if (path.endsWith('/start') && options.failStart) return route.fulfill({ status: 503, json: { error: 'x' } });
     if (path.endsWith('/submit')) {
+      if (rejections-- > 0) return route.fulfill({ status: 403, json: { error: 'x', code: 'turnstile_failed' } });
       if (submitFailures-- > 0) return route.fulfill({ status: 503, json: { error: 'x' } });
       return route.fulfill({ json: { ok: true, receiptId: 'COR-20261223-TEST0001' } });
     }
@@ -87,6 +125,8 @@ test('the message form keeps the choice, explains errors, and sends without the 
 
   expect(calls.map((call) => call.path)).toEqual(['/api/contact/submit', '/api/contact/submit']);
   expect(calls[1].body.idempotencyKey).toBe(calls[0].body.idempotencyKey);
+  // A token works once, so the retry carries a new one.
+  expect(calls.map((call) => call.body.turnstileToken)).toEqual(['token-1', 'token-2']);
   expect(calls[1].body).toMatchObject({
     intent: 'contract-dev',
     structuredLead: { industryRole: 'その他', purpose: '外注の改修費・SaaS費用を見直したい', contactReason: '伝言フォームからの連絡' },
@@ -152,3 +192,60 @@ for (const { width, fontSize } of [{ width: 320, fontSize: '100%' }, { width: 39
     });
   }
 }
+
+async function fillMessageForm(page: Page) {
+  await page.getByLabel('ご用件（必須）').fill('相談です。');
+  await page.getByLabel('お名前（必須）').fill('試験 太郎');
+  await page.getByLabel('メールアドレス（必須）').fill('test@example.com');
+  await page.getByLabel(/同意します/).check();
+}
+const MESSAGE_FORM = '?form=message&topic=grift-trial&industry=recruiting';
+
+test('the bot check loads only with a form, and never on the first screen', async ({ page, baseURL }) => {
+  await mockApi(page);
+  const requests: string[] = [];
+  page.on('request', (request) => { if (request.url().includes('challenges.cloudflare.com')) requests.push(request.url()); });
+  await open(page, baseURL);
+  await expect(page.getByRole('button', { name: '製造', exact: true })).toBeVisible();
+  expect(requests).toEqual([]);
+  await page.getByRole('button', { name: 'AIと話さず、用件だけ送る' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).__turnstileOptions)).toEqual({
+    sitekey: '1x00000000000000000000AA', action: 'contact-submit', language: 'ja',
+  });
+  expect(requests).toHaveLength(1);
+});
+
+test('when Cloudflare asks for a click, the form says so and then sends', async ({ page, baseURL }) => {
+  const calls = await mockApi(page, { botCheck: 'interactive' });
+  await open(page, baseURL, MESSAGE_FORM);
+  await fillMessageForm(page);
+  await expect(page.getByRole('button', { name: '人間であることを確認' })).toBeVisible();
+  await page.getByRole('button', { name: '用件を送信' }).click();
+  await expect(page.getByRole('alert')).toContainText('送信ボタンの上の確認を済ませてから');
+  expect(calls).toHaveLength(0);
+  await page.getByRole('button', { name: '人間であることを確認' }).click();
+  await page.getByRole('button', { name: '用件を送信' }).click();
+  await expect(page.getByText('COR-20261223-TEST0001')).toBeVisible();
+  expect(calls[0].body.turnstileToken).toBe('token-1');
+});
+
+test('a blocked check still sends, and a refusal explains how to reach us', async ({ page, baseURL }) => {
+  const calls = await mockApi(page, { botCheck: 'blocked', rejectBotCheckOnce: true });
+  await open(page, baseURL, MESSAGE_FORM);
+  await fillMessageForm(page);
+  await page.getByRole('button', { name: '用件を送信' }).click();
+  await expect(page.getByRole('alert')).toContainText('company@cor-jp.com');
+  await expect(page.getByLabel('ご用件（必須）')).toHaveValue('相談です。');
+  expect(calls[0].body.turnstileToken).toBeUndefined();
+  await page.getByRole('button', { name: '用件を送信' }).click();
+  await expect(page.getByText('COR-20261223-TEST0001')).toBeVisible();
+});
+
+test('a link from the Grift case opens with the topic already chosen', async ({ page, baseURL }) => {
+  const calls = await mockApi(page);
+  await open(page, baseURL, '?source=works%2Fgrift&topic=grift-trial&locale=ja');
+  await expect(page.getByRole('button', { name: 'Griftのテスト導入' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '人材紹介・SES', exact: true }).click();
+  await expect(page.getByText('最初の質問です。')).toBeVisible();
+  expect(calls[0].body).toMatchObject({ industry: 'recruiting', topic: 'grift-trial', intent: 'grift-team-beta' });
+});

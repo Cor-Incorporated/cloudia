@@ -61,6 +61,10 @@ Provider failures use a generic localized message and a retry button. The notice
   corsweb's Worker through `constants/fixtures/consultation-selection.v1.json`; change both repositories together.
 - `components/MessageForm.tsx` sends a message without the AI, straight to `/api/contact/submit`. Deep link:
   `?form=message&topic=<topic>&industry=<industry>` (allow-listed values only).
+- Both forms that post to `/api/contact/submit` carry a Cloudflare Turnstile token (`components/BotCheck.tsx`,
+  `services/turnstile.ts`). The script loads only when a form opens. The site key works on cor-jp.com only; other hosts
+  skip the check unless `VITE_TURNSTILE_SITE_KEY` is set. A missing token does not block the request here: the Worker
+  decides, and a refusal keeps the input and shows our email address.
 - The seven canonical intent keys live in `constants/intents.ts`; unknown values normalize to no selection.
 - Contact embedding uses the same-origin API by default and may set `?intent=` for initial selection.
 
